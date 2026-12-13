@@ -32,6 +32,8 @@ h1{font-size:clamp(22px,3vw,30px);line-height:1.1;margin:0;font-weight:800}
   <input id="ttl" aria-label="図のタイトル" placeholder="図のタイトル（画像に入ります）">
   <div class="bar">
     <button id="bUndo" disabled>元に戻す</button>
+    <button id="bLoad">PNG/PDFから読込</button>
+    <input type="file" id="fIn" accept=".png,.pdf,image/png,application/pdf" hidden>
     <button id="bPng" class="pri">PNG保存</button>
     <button id="bPdf" class="pri">PDF保存</button>
   </div>
@@ -83,7 +85,7 @@ label.ck{display:flex;gap:8px;align-items:center;font-size:14px;margin-top:6px;c
   <section class="board">
     <div class="zoom"><button id="zOut" aria-label="縮小">－</button><button id="zIn" aria-label="拡大">＋</button><button id="zFit">全体</button><span id="zInfo"></span></div>
     <canvas id="cv" aria-label="配置図"></canvas>
-    <p class="hint">マスをタップ → 名前を入力するか「名簿から選ぶ」。入れ替えはマスを選んで「入れ替え」→相手のマスをタップ（PCではドラッグでも可）。</p>
+    <p class="hint">このツールで書き出したPNG/PDFは「PNG/PDFから読込」で配置を復元できます。マスをタップ → 名前を入力するか「名簿から選ぶ」。入れ替えはマスを選んで「入れ替え」→相手のマスをタップ（PCではドラッグでも可）。</p>
   </section>
   <aside>
     <div class="card" id="selCard">
@@ -111,10 +113,10 @@ label.ck{display:flex;gap:8px;align-items:center;font-size:14px;margin-top:6px;c
     </div>
     <div class="card">
       <h2>表示と一括操作</h2>
-      <label class="ck"><input type="checkbox" id="old"> 元の配置（v2）を薄く表示</label>
+      <label class="ck"><input type="checkbox" id="old"> 前回の配置（v2）を薄く表示</label>
       <div class="row">
         <button id="bEmpty">全マスを空にする</button>
-        <button id="bReset">元の配置（v2）に戻す</button>
+        <button id="bReset">前回の配置（v2）に戻す</button>
       </div>
     </div>
   </aside>
@@ -127,22 +129,34 @@ label.ck{display:flex;gap:8px;align-items:center;font-size:14px;margin-top:6px;c
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script>
 {
-const L={"slots":[[4,9,"イナバ"],[4,11,"たろーりん"],[4,13,"ざぶちゃん"],[4,19,"クイーン"],[4,21,"ちゃこーる"],[4,23,"とまちさぶ"],[4,25,"473"],[6,5,"Buuun"],[6,7,"racomo"],[6,9,"まるでる"],[6,11,"りおちゃまる"],[6,13,"まてまて"],[6,15,"ウナ"],[6,17,"NAGI rin"],[6,19,"はいぼ"],[6,21,"まん爺"],[6,23,"とまち"],[6,27,"自分の都市"],[6,29,"社畜メンデー"],[6,31,"無制限ニシダ"],[8,3,"叔父貴"],[8,5,"SONEサトウ"],[8,7,"りろポン"],[8,13,"tama"],[8,15,"しまめ"],[8,17,"みやーのん"],[8,19,"つくね"],[8,25,"Allen"],[8,27,"復縁したぽ"],[8,29,"みゆ郎"],[8,31,"とまちの\nさぶさぶ"],[8,33,"とまちの\nさぶさぶさぶ"],[10,3,"Erebos"],[10,5,"ぴょん"],[10,7,"ニュクス"],[10,13,"[you]"],[10,15,"きのこん"],[10,17,"chicori"],[10,19,"あんでぃ"],[10,25,"いぐ"],[10,27,"鍵にゃん"],[10,29,"kachina"],[12,5,"らぴぴ"],[12,7,"りっぴぃ"],[12,9,"ちゃちゃ"],[12,11,"Kuni"],[12,13,"みずきち"],[12,15,"はーちゃん"],[12,17,"kon"],[12,19,"たっちゅん"],[12,21,"小人さん"],[12,23,"社畜沢 亮"],[12,25,"MOGSUN"],[12,27,"あおてる"],[14,5,"935"],[14,7,"Oh No〜"],[14,9,"サブアナ"],[14,11,"むたむた"],[14,13,"くにパエ"],[14,19,"くにジョイ"],[14,21,"お客様用"],[14,23,"サブアナ"],[14,25,"かたおか"],[14,27,"しゅりー"],[16,9,"コノミ"],[16,11,"さく。"],[16,13,"nomi_s"],[16,19,"吟清曲"],[16,21,"いぐさぶ"],[16,23,"今何垢目？"],[16,25,"サイレント\nfuuu"],[18,11,"ボカロを\n聴いてます"]],"bld":[[6,25,2,2,"同盟牧場","dark"],[3,6,2,2,"同盟石炭工場","dark"],[18,18,2,2,"同盟製材所","dark"],[9,10,3,3,"同盟罠２","light"],[15,16,3,3,"本部","light"],[9,21,3,3,"同盟罠１","light"],[17,6,2,2,"同盟石炭工場","dark"]],"pink":[[5,3],[5,17],[8,10],[8,12],[8,21],[8,24],[9,9],[10,24],[10,31],[11,9],[12,3],[14,16],[14,18],[15,15],[16,6],[17,15]]};
+const L={"slots":[[2,11,""],[2,13,""],[2,15,""],[2,17,""],[2,19,""],[2,21,""],[2,23,""],[2,25,""],[2,27,""],[2,29,""],[2,31,""],[4,9,"イナバ"],[4,11,"たろーりん"],[4,13,"ざぶちゃん"],[4,15,""],[4,19,"クイーン"],[4,21,"ちゃこーる"],[4,23,"とまちさぶ"],[4,25,"473"],[4,27,""],[4,29,""],[4,31,""],[6,3,""],[6,5,"Buuun"],[6,7,"racomo"],[6,9,"まるでる"],[6,11,"りおちゃまる"],[6,13,"まてまて"],[6,15,"ウナ"],[6,17,"NAGI rin"],[6,19,"はいぼ"],[6,21,"まん爺"],[6,23,"とまち"],[6,27,"自分の都市"],[6,29,"社畜メンデー"],[6,31,"無制限ニシダ"],[8,3,"叔父貴"],[8,5,"SONEサトウ"],[8,7,"りろポン"],[8,13,"tama"],[8,15,"しまめ"],[8,17,"みやーのん"],[8,19,"つくね"],[8,25,"Allen"],[8,27,"復縁したぽ"],[8,29,"みゆ郎"],[8,31,"とまちの\nさぶさぶ"],[10,3,"Erebos"],[10,5,"ぴょん"],[10,7,"ニュクス"],[10,13,"[you]"],[10,15,"きのこん"],[10,17,"chicori"],[10,19,"あんでぃ"],[10,25,"いぐ"],[10,27,"鍵にゃん"],[10,29,"kachina"],[12,5,"らぴぴ"],[12,7,"りっぴぃ"],[12,9,"ちゃちゃ"],[12,11,"Kuni"],[12,13,"みずきち"],[12,15,"はーちゃん"],[12,17,"kon"],[12,19,"たっちゅん"],[12,21,"小人さん"],[12,23,"社畜沢 亮"],[12,25,"MOGSUN"],[12,27,"あおてる"],[12,29,""],[12,31,""],[14,3,""],[14,5,"935"],[14,7,"Oh No〜"],[14,9,"サブアナ"],[14,11,"むたむた"],[14,13,"くにパエ"],[14,19,"くにジョイ"],[14,21,"お客様用"],[14,23,"サブアナ"],[14,25,"かたおか"],[14,27,"しゅりー"],[14,29,""],[14,31,""],[16,3,""],[16,9,"コノミ"],[16,11,"さく。"],[16,13,"nomi_s"],[16,19,"吟清曲"],[16,21,"いぐさぶ"],[16,23,"今何垢目？"],[16,25,"サイレント\nfuuu"],[16,29,""],[16,31,""],[18,3,""],[18,9,""],[18,11,"ボカロを\n聴いてます"],[18,13,""],[18,15,""],[18,21,""],[18,23,""],[18,25,""],[18,27,""],[18,29,""],[18,31,""]],"bld":[[6,25,2,2,"同盟牧場","dark"],[3,6,2,2,"同盟石炭工場","dark"],[18,18,2,2,"同盟製材所","dark"],[9,10,3,3,"同盟罠２","light"],[15,16,3,3,"本部","light"],[9,21,3,3,"同盟罠１","light"],[17,6,2,2,"同盟石炭工場","dark"]],"pink":[[3,10],[5,3],[5,17],[8,10],[8,12],[8,21],[8,24],[9,9],[10,24],[10,31],[11,9],[12,3],[14,16],[14,18],[15,15],[16,6],[17,15],[17,28]]};
+const OLD_POS=[[4, 9], [4, 11], [4, 13], [4, 19], [4, 21], [4, 23], [4, 25], [6, 5], [6, 7], [6, 9], [6, 11], [6, 13], [6, 15], [6, 17], [6, 19], [6, 21], [6, 23], [6, 27], [6, 29], [6, 31], [8, 3], [8, 5], [8, 7], [8, 13], [8, 15], [8, 17], [8, 19], [8, 25], [8, 27], [8, 29], [8, 31], [8, 33], [10, 3], [10, 5], [10, 7], [10, 13], [10, 15], [10, 17], [10, 19], [10, 25], [10, 27], [10, 29], [12, 5], [12, 7], [12, 9], [12, 11], [12, 13], [12, 15], [12, 17], [12, 19], [12, 21], [12, 23], [12, 25], [12, 27], [14, 5], [14, 7], [14, 9], [14, 11], [14, 13], [14, 19], [14, 21], [14, 23], [14, 25], [14, 27], [16, 9], [16, 11], [16, 13], [16, 19], [16, 21], [16, 23], [16, 25], [18, 11]];
 const R0=2,R1=19,C0=2,C1=34,NC=C1-C0+1,NR=R1-R0+1;
 const ORIG=L.slots.map(s=>s[2]);
 const ROSTER=["꒰ঌooはいぼoo໒꒱", "とまち", "VITANTサブスク待ちぽん", "MOG はる", "Rapipi", "ざぶちゃんMOG", "みやのんᴹᴼᴳ", "MOGSUN", "ちまっき", "社畜沢 亮", "Oh No 〜 ᴍᴏɢ", "【you】", "MOG ＿まん爺", "ぴょん_MOG", "mogmogたっちゅん", "MOG_小人さん", "Bunbun", "SONE サトウᴹᴼᴳ", "racomoᴹᴼᴳ", "りっぴぃー", "りおちゃまる ᴹᴼᴳ", "みずきち", "鍵にゃんMOG", "まてまてᴹᴼᴳ", "いぐに", "MOG さく。", "イナバ", "きのこん", "まるでる", "935", "ちゃちゃ@MOG", "Allen", "chicori", "437", "つくねᴹᴼᴳ", "ぼっの方", "ひつじパン", "さぶきちᴹᴼᴳ", "コノミ", "クィーン", "ほくろB", "自分の都市@サンタver", "nomiᴹᴼᴳ", "ⓃⒶⒼⒾ ᴿᴵᴺ MOG", "すみれんじ", "ᴹᴼᴳウ ナ wm", "みやにゃんぴ", "MOGむたむた", "Rui Rui", "PIG8", "ふ梨Uo･ｪ･oU", "芋野郎/fuuuu", "ぽんぽん", "あんでぃ", "こりゃ うっかりだ", "たろーりん", "くにさん、ドロリッチ一緒に飲もう", "kon", "ダイジン", "ちゃこーる", "あおてる", "꒰ঌ Eris ໒꒱ᴹᴼᴳ", "ニセまてまて", "チェウォン", "baby", "吟清曲", "美夜乃", "焼きぶた", "べびいぐ③", "くろみたん@さぶさぶきち", "かたおか", "LiMei見学中", "つっくね2", "蟻おじ", "s g"];
-const KEY='wos-haichi-v3';
+const KEY='wos-haichi-v4',OLD_KEY='wos-haichi-v3';
 const $=id=>document.getElementById(id);
 const cv=$('cv'),ctx=cv.getContext('2d');
 const FONT='"M PLUS 1p","Hiragino Sans","Yu Gothic",sans-serif';
 let names=ORIG.map(()=>''),sel=-1,hover=-1,dragSrc=null,undo=[];
+const posKey=i=>L.slots[i][0]+','+L.slots[i][1];
+function toMap(arr){const m={};arr.forEach((n,i)=>{if(String(n).trim())m[posKey(i)]=String(n)});return m}
+// map {"r,c":name} -> names array for current layout; returns names that no longer have a slot
+function fromMap(m){const arr=ORIG.map(()=>''),lost=[];const idx={};L.slots.forEach((s,i)=>idx[s[0]+','+s[1]]=i);
+  for(const k in m){const v=String(m[k]??'');if(!v.trim())continue;if(idx[k]!==undefined)arr[idx[k]]=v;else lost.push(v)}return {arr,lost}}
+function oldArrToMap(a){const m={};a.forEach((n,i)=>{if(OLD_POS[i]&&String(n??'').trim())m[OLD_POS[i].join(',')]=String(n)});return m}
+let lostOnLoad=[];
 // cell -> slot index
 const cellMap={};
 L.slots.forEach((s,i)=>{for(let dr=0;dr<2;dr++)for(let dc=0;dc<2;dc++)cellMap[(s[0]+dr)+','+(s[1]+dc)]=i});
 
-try{const d=JSON.parse(localStorage.getItem(KEY)||'null');if(d&&Array.isArray(d.names)&&d.names.length===ORIG.length){names=d.names.map(String);$('roster').value=d.roster||'';$('ttl').value=d.title||'';$('old').checked=!!d.old}}catch(e){}
+try{let d=JSON.parse(localStorage.getItem(KEY)||'null'),m=null;
+  if(d&&d.cells)m=d.cells;
+  else{d=JSON.parse(localStorage.getItem(OLD_KEY)||'null');if(d&&Array.isArray(d.names)&&d.names.length===OLD_POS.length)m=oldArrToMap(d.names)}
+  if(d&&m){const r=fromMap(m);names=r.arr;lostOnLoad=r.lost;$('roster').value=d.roster||'';$('ttl').value=d.title||'';$('old').checked=!!d.old}
+}catch(e){}
 if(!$('roster').value.trim())$('roster').value=ROSTER.join('\n');
-function save(){try{localStorage.setItem(KEY,JSON.stringify({names,roster:$('roster').value,title:$('ttl').value,old:$('old').checked}))}catch(e){}}
+function save(){try{localStorage.setItem(KEY,JSON.stringify({cells:toMap(names),roster:$('roster').value,title:$('ttl').value,old:$('old').checked}))}catch(e){}}
 function push(){undo.push(names.slice());if(undo.length>100)undo.shift();$('bUndo').disabled=false}
 
 function dupSet(){const m={},d=new Set();names.forEach(n=>{const k=n.trim();if(!k)return;if(m[k])d.add(k);m[k]=1});return d}
@@ -308,16 +322,51 @@ async function doSave(name,data,c){
   try{await dl.save({filename:name,data});toast('保存しました')}
   catch(err){const code=err&&err.code;if(code==='declined')toast('保存をキャンセルしました');else if(code==='rate_limited')toast('少し待ってから再度お試しください');else fallback(c)}
 }
-$('bPng').onclick=()=>{const c=exportCanvas();c.toBlob(b=>doSave(fname('png'),b,c),'image/png')};
+// ---- embed / load layout data ----
+const MARK='WOSLAYOUT1:';
+function packData(){const j=JSON.stringify({v:2,title:$('ttl').value,cells:toMap(names)});const u=new TextEncoder().encode(j);let b='';u.forEach(x=>b+=String.fromCharCode(x));return btoa(b)}
+function unpack(b64){const bin=atob(b64);const u=Uint8Array.from(bin,ch=>ch.charCodeAt(0));return JSON.parse(new TextDecoder().decode(u))}
+const CRC=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xedb88320^(c>>>1):c>>>1;t[n]=c>>>0}return t})();
+function crc32(u){let c=0xffffffff;for(let i=0;i<u.length;i++)c=CRC[(c^u[i])&255]^(c>>>8);return (c^0xffffffff)>>>0}
+async function pngWithData(blob){
+  const src=new Uint8Array(await blob.arrayBuffer());
+  const body=new TextEncoder().encode('woslayout\0'+MARK+packData());
+  const typ=new TextEncoder().encode('tEXt');
+  const ch=new Uint8Array(12+body.length),dv=new DataView(ch.buffer);
+  dv.setUint32(0,body.length);ch.set(typ,4);ch.set(body,8);
+  const ci=new Uint8Array(4+body.length);ci.set(typ,0);ci.set(body,4);dv.setUint32(8+body.length,crc32(ci));
+  const out=new Uint8Array(src.length+ch.length);out.set(src.subarray(0,33),0);out.set(ch,33);out.set(src.subarray(33),33+ch.length);
+  return new Blob([out],{type:'image/png'});
+}
+function findMark(text){const i=text.indexOf(MARK);if(i<0)return null;const m=text.slice(i+MARK.length).match(/^[A-Za-z0-9+\/=]+/);return m?m[0]:null}
+$('bLoad').onclick=()=>$('fIn').click();
+$('fIn').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(f)loadFile(f)};
+document.addEventListener('dragover',e=>{if(e.dataTransfer&&[...e.dataTransfer.types].includes('Files'))e.preventDefault()});
+document.addEventListener('drop',e=>{const f=e.dataTransfer&&e.dataTransfer.files[0];if(f&&/\.(png|pdf)$/i.test(f.name)){e.preventDefault();loadFile(f)}});
+async function loadFile(f){
+  try{
+    const u=new Uint8Array(await f.arrayBuffer());let t='';for(let i=0;i<u.length;i+=8192)t+=String.fromCharCode.apply(null,u.subarray(i,i+8192));
+    const b=findMark(t);
+    if(!b){toast('配置データが見つかりません（このツールで書き出したPNG/PDFのみ読込できます）');return}
+    const d=unpack(b);
+    let m=null;if(d&&d.cells)m=d.cells;else if(d&&Array.isArray(d.names)&&d.names.length===OLD_POS.length)m=oldArrToMap(d.names);
+    if(!m)throw 0;const r=fromMap(m);
+    push();names=r.arr;if(r.lost.length)setTimeout(()=>toast('なくなったマスにいた人は未配置に戻しました: '+r.lost.join('、')),2300);if(typeof d.title==='string')$('ttl').value=d.title;sel=-1;setSwap(false);update();
+    toast('「'+f.name+'」から読み込みました（元に戻す可）');
+  }catch(err){toast('読み込みに失敗しました')}
+}
+$('bPng').onclick=()=>{const c=exportCanvas();c.toBlob(async b=>{let o=b;try{o=await pngWithData(b)}catch(e){}doSave(fname('png'),o,c)},'image/png')};
 $('bPdf').onclick=()=>{const c=exportCanvas();
   if(!window.jspdf){toast('PDFライブラリを読み込めませんでした');return}
   const {jsPDF}=window.jspdf;const pdf=new jsPDF({orientation:'landscape',unit:'mm',format:'a4'});
   const pw=297,ph=210,m=8,r=Math.min((pw-2*m)/c.width,(ph-2*m)/c.height),w=c.width*r,h=c.height*r;
   pdf.addImage(c.toDataURL('image/png'),'PNG',(pw-w)/2,(ph-h)/2,w,h);
+  pdf.setProperties({title:$('ttl').value.trim()||'配置図',keywords:MARK+packData()});
   doSave(fname('pdf'),pdf.output('blob'),c)};
 
 let tt;function toast(m){const t=$('toast');t.textContent=m;t.style.display='block';clearTimeout(tt);tt=setTimeout(()=>t.style.display='none',2200)}
 update();
+if(lostOnLoad.length)toast('マス変更により未配置に戻りました: '+lostOnLoad.join('、'));
 }
 </script>
 </body>
