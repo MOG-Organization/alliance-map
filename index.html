@@ -1,0 +1,324 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>同盟配置図エディタ</title>
+<meta name="claude:search" content="ホワイトアウトサバイバルの同盟都市配置図を編集するツール。白い2×2マスに名前を入力・ドラッグで入れ替え、名簿から割り当てできる。同盟罠・本部・施設を含むグリッド地図で、PNGとPDFで保存できる。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=M+PLUS+1p:wght@400;700;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#e8f1f6,#0d1a24);--panel:light-dark(#ffffff,#152634);--ink:light-dark(#10202c,#e6f0f6);--mute:light-dark(#5b6d79,#93a8b6);--line:light-dark(#c9d8e1,#29404f);--acc:#ff7a1a;--acc2:light-dark(#0b5fa5,#6cb8ff)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "M PLUS 1p","Hiragino Sans","Yu Gothic",sans-serif;overflow-x:clip}
+button,input,textarea{font:inherit;color:inherit}
+button{min-height:40px;padding:0 14px;border-radius:10px;border:1px solid var(--line);background:var(--panel);cursor:pointer;font-weight:700}
+button:hover{border-color:var(--acc2)}button:focus-visible,textarea:focus-visible,input:focus-visible{outline:3px solid var(--acc2);outline-offset:1px}
+button.pri{background:var(--acc);border-color:var(--acc);color:#fff}
+button:disabled{opacity:.45;cursor:default}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+header{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;padding:14px 18px;max-width:1500px;margin:0 auto}
+h1{font-size:clamp(22px,3vw,30px);line-height:1.1;margin:0;font-weight:800}
+#ttl{flex:1 1 220px;max-width:360px;font-size:16px;padding:8px 12px;border-radius:10px;border:1px solid var(--line);background:var(--panel)}
+.bar{display:flex;flex-wrap:wrap;gap:8px;margin-left:auto}
+</style>
+<header>
+  <h1>同盟配置図エディタ</h1>
+  <input id="ttl" aria-label="図のタイトル" placeholder="図のタイトル（画像に入ります）">
+  <div class="bar">
+    <button id="bUndo" disabled>元に戻す</button>
+    <button id="bPng" class="pri">PNG保存</button>
+    <button id="bPdf" class="pri">PDF保存</button>
+  </div>
+</header>
+
+<style>
+main{display:grid;align-items:start;grid-template-columns:minmax(0,1fr) 300px;gap:16px;padding:0 18px 24px;max-width:1500px;margin:0 auto}
+@media(max-width:900px){main{grid-template-columns:minmax(0,1fr)}}
+.board{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:10px;overflow:auto}
+#cv{display:block;touch-action:pan-x pan-y;cursor:pointer}
+.zoom{display:flex;gap:6px;align-items:center;margin-bottom:8px;position:sticky;left:0}
+.zoom button{min-height:36px;min-width:44px;padding:0 10px}
+.zoom span{font-size:13px;color:var(--mute);margin-left:auto}
+#swapMsg{display:none;background:var(--acc);color:#fff;font-weight:700;font-size:13px;padding:6px 10px;border-radius:8px;margin-bottom:6px}
+#pick{position:fixed;inset:0;background:#0008;display:none;z-index:15;align-items:flex-end;justify-content:center}
+#pick>div{background:var(--panel);width:min(640px,100%);max-height:80vh;border-radius:16px 16px 0 0;padding:14px;display:flex;flex-direction:column;gap:10px}
+#pq{font-size:16px;padding:8px 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg)}
+#plist{display:flex;flex-wrap:wrap;gap:8px;overflow:auto}
+#plist button{min-height:40px;font-weight:500;font-size:14px;border-color:var(--acc)}
+@media(max-width:900px){
+ #selCard{position:fixed;left:6px;right:6px;bottom:6px;z-index:8;box-shadow:0 6px 24px #0005;padding:10px;display:none}
+ #selCard.show{display:block}
+ #selCard h2{display:none}
+ #ed{min-height:44px}
+ body.sel main{padding-bottom:230px}
+}
+.hint{color:var(--mute);font-size:13px;margin:8px 4px 0}
+aside{display:flex;flex-direction:column;gap:14px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px}
+.card h2{font-size:16px;margin:0 0 8px}
+#ed{width:100%;font-size:16px;padding:8px 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);resize:vertical}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.row button{flex:1 1 auto;min-height:36px;font-size:13px}
+#selInfo{font-size:13px;color:var(--mute);margin:0 0 6px}
+#roster{width:100%;min-height:110px;font-size:14px;padding:8px;border-radius:8px;border:1px solid var(--line);background:var(--bg);resize:vertical}
+#chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px;max-height:300px;overflow:auto}
+.chip{padding:5px 10px;border-radius:999px;border:1px solid var(--acc);background:light-dark(#fff3ea,#3a2414);font-size:13px;cursor:grab;touch-action:manipulation;user-select:none;white-space:pre-line;line-height:1.3}
+.chip.on{border-color:var(--line);background:transparent;color:var(--mute);text-decoration:line-through}
+label.ck{display:flex;gap:8px;align-items:center;font-size:14px;margin-top:6px;cursor:pointer}
+.stat{font-size:13px;color:var(--mute);margin-top:6px}
+.dup{color:#d22;font-weight:700}
+#ghost{position:fixed;pointer-events:none;z-index:9;padding:6px 12px;border-radius:999px;background:var(--acc);color:#fff;font-weight:700;font-size:13px;display:none;white-space:pre-line;transform:translate(-50%,-120%)}
+#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;font-size:14px;display:none;z-index:10}
+#modal{position:fixed;inset:0;background:#000a;display:none;align-items:center;justify-content:center;z-index:20;padding:16px}
+#modal div{background:var(--panel);border-radius:14px;padding:14px;max-width:min(96vw,1200px);max-height:92vh;overflow:auto}
+#modal img{max-width:100%;display:block;border:1px solid var(--line)}
+</style>
+<main>
+  <section class="board">
+    <div class="zoom"><button id="zOut" aria-label="縮小">－</button><button id="zIn" aria-label="拡大">＋</button><button id="zFit">全体</button><span id="zInfo"></span></div>
+    <canvas id="cv" aria-label="配置図"></canvas>
+    <p class="hint">マスをタップ → 名前を入力するか「名簿から選ぶ」。入れ替えはマスを選んで「入れ替え」→相手のマスをタップ（PCではドラッグでも可）。</p>
+  </section>
+  <aside>
+    <div class="card" id="selCard">
+      <h2>選択中のマス</h2>
+      <div id="swapMsg">入れ替え先のマスをタップ（もう一度押すと取消）</div>
+      <p id="selInfo">マスを選んでください</p>
+      <textarea id="ed" rows="2" placeholder="名前（改行で2行表示）" disabled></textarea>
+      <div class="row">
+        <button id="bPick" class="pri" disabled>名簿から選ぶ</button>
+        <button id="bSwap" disabled>入れ替え</button>
+        <button id="bClr" disabled>空に</button>
+        <button id="bNext">次の空き</button>
+        <button id="bDone">閉じる</button>
+      </div>
+    </div>
+    <div class="card">
+      <h2>名簿</h2>
+      <textarea id="roster" placeholder="1行に1人ずつ貼り付け"></textarea>
+      <div class="row">
+        <button id="bMem">メンバー名簿に戻す</button>
+        <button id="bFromMap">今の配置から名簿を作る</button>
+      </div>
+      <div id="chips"></div>
+      <p class="stat" id="stat"></p>
+    </div>
+    <div class="card">
+      <h2>表示と一括操作</h2>
+      <label class="ck"><input type="checkbox" id="old"> 元の配置（v2）を薄く表示</label>
+      <div class="row">
+        <button id="bEmpty">全マスを空にする</button>
+        <button id="bReset">元の配置（v2）に戻す</button>
+      </div>
+    </div>
+  </aside>
+</main>
+<div id="ghost"></div>
+<div id="pick"><div><div class="row" style="margin:0;align-items:center"><b style="flex:1">未配置のメンバー</b><button id="pClose">閉じる</button></div><input id="pq" placeholder="名前で絞り込み" aria-label="名前で絞り込み"><div id="plist"></div></div></div>
+<div id="toast"></div>
+<div id="modal"><div><p style="margin:0 0 8px;font-size:14px">この環境では直接保存できないため画像を表示しています。長押し／右クリックで保存してください。</p><img id="mimg" alt="配置図"><div class="row"><button id="mclose">閉じる</button></div></div></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script>
+{
+const L={"slots":[[4,9,"イナバ"],[4,11,"たろーりん"],[4,13,"ざぶちゃん"],[4,19,"クイーン"],[4,21,"ちゃこーる"],[4,23,"とまちさぶ"],[4,25,"473"],[6,5,"Buuun"],[6,7,"racomo"],[6,9,"まるでる"],[6,11,"りおちゃまる"],[6,13,"まてまて"],[6,15,"ウナ"],[6,17,"NAGI rin"],[6,19,"はいぼ"],[6,21,"まん爺"],[6,23,"とまち"],[6,27,"自分の都市"],[6,29,"社畜メンデー"],[6,31,"無制限ニシダ"],[8,3,"叔父貴"],[8,5,"SONEサトウ"],[8,7,"りろポン"],[8,13,"tama"],[8,15,"しまめ"],[8,17,"みやーのん"],[8,19,"つくね"],[8,25,"Allen"],[8,27,"復縁したぽ"],[8,29,"みゆ郎"],[8,31,"とまちの\nさぶさぶ"],[8,33,"とまちの\nさぶさぶさぶ"],[10,3,"Erebos"],[10,5,"ぴょん"],[10,7,"ニュクス"],[10,13,"[you]"],[10,15,"きのこん"],[10,17,"chicori"],[10,19,"あんでぃ"],[10,25,"いぐ"],[10,27,"鍵にゃん"],[10,29,"kachina"],[12,5,"らぴぴ"],[12,7,"りっぴぃ"],[12,9,"ちゃちゃ"],[12,11,"Kuni"],[12,13,"みずきち"],[12,15,"はーちゃん"],[12,17,"kon"],[12,19,"たっちゅん"],[12,21,"小人さん"],[12,23,"社畜沢 亮"],[12,25,"MOGSUN"],[12,27,"あおてる"],[14,5,"935"],[14,7,"Oh No〜"],[14,9,"サブアナ"],[14,11,"むたむた"],[14,13,"くにパエ"],[14,19,"くにジョイ"],[14,21,"お客様用"],[14,23,"サブアナ"],[14,25,"かたおか"],[14,27,"しゅりー"],[16,9,"コノミ"],[16,11,"さく。"],[16,13,"nomi_s"],[16,19,"吟清曲"],[16,21,"いぐさぶ"],[16,23,"今何垢目？"],[16,25,"サイレント\nfuuu"],[18,11,"ボカロを\n聴いてます"]],"bld":[[6,25,2,2,"同盟牧場","dark"],[3,6,2,2,"同盟石炭工場","dark"],[18,18,2,2,"同盟製材所","dark"],[9,10,3,3,"同盟罠２","light"],[15,16,3,3,"本部","light"],[9,21,3,3,"同盟罠１","light"],[17,6,2,2,"同盟石炭工場","dark"]],"pink":[[5,3],[5,17],[8,10],[8,12],[8,21],[8,24],[9,9],[10,24],[10,31],[11,9],[12,3],[14,16],[14,18],[15,15],[16,6],[17,15]]};
+const R0=2,R1=19,C0=2,C1=34,NC=C1-C0+1,NR=R1-R0+1;
+const ORIG=L.slots.map(s=>s[2]);
+const ROSTER=["꒰ঌooはいぼoo໒꒱", "とまち", "VITANTサブスク待ちぽん", "MOG はる", "Rapipi", "ざぶちゃんMOG", "みやのんᴹᴼᴳ", "MOGSUN", "ちまっき", "社畜沢 亮", "Oh No 〜 ᴍᴏɢ", "【you】", "MOG ＿まん爺", "ぴょん_MOG", "mogmogたっちゅん", "MOG_小人さん", "Bunbun", "SONE サトウᴹᴼᴳ", "racomoᴹᴼᴳ", "りっぴぃー", "りおちゃまる ᴹᴼᴳ", "みずきち", "鍵にゃんMOG", "まてまてᴹᴼᴳ", "いぐに", "MOG さく。", "イナバ", "きのこん", "まるでる", "935", "ちゃちゃ@MOG", "Allen", "chicori", "437", "つくねᴹᴼᴳ", "ぼっの方", "ひつじパン", "さぶきちᴹᴼᴳ", "コノミ", "クィーン", "ほくろB", "自分の都市@サンタver", "nomiᴹᴼᴳ", "ⓃⒶⒼⒾ ᴿᴵᴺ MOG", "すみれんじ", "ᴹᴼᴳウ ナ wm", "みやにゃんぴ", "MOGむたむた", "Rui Rui", "PIG8", "ふ梨Uo･ｪ･oU", "芋野郎/fuuuu", "ぽんぽん", "あんでぃ", "こりゃ うっかりだ", "たろーりん", "くにさん、ドロリッチ一緒に飲もう", "kon", "ダイジン", "ちゃこーる", "あおてる", "꒰ঌ Eris ໒꒱ᴹᴼᴳ", "ニセまてまて", "チェウォン", "baby", "吟清曲", "美夜乃", "焼きぶた", "べびいぐ③", "くろみたん@さぶさぶきち", "かたおか", "LiMei見学中", "つっくね2", "蟻おじ", "s g"];
+const KEY='wos-haichi-v3';
+const $=id=>document.getElementById(id);
+const cv=$('cv'),ctx=cv.getContext('2d');
+const FONT='"M PLUS 1p","Hiragino Sans","Yu Gothic",sans-serif';
+let names=ORIG.map(()=>''),sel=-1,hover=-1,dragSrc=null,undo=[];
+// cell -> slot index
+const cellMap={};
+L.slots.forEach((s,i)=>{for(let dr=0;dr<2;dr++)for(let dc=0;dc<2;dc++)cellMap[(s[0]+dr)+','+(s[1]+dc)]=i});
+
+try{const d=JSON.parse(localStorage.getItem(KEY)||'null');if(d&&Array.isArray(d.names)&&d.names.length===ORIG.length){names=d.names.map(String);$('roster').value=d.roster||'';$('ttl').value=d.title||'';$('old').checked=!!d.old}}catch(e){}
+if(!$('roster').value.trim())$('roster').value=ROSTER.join('\n');
+function save(){try{localStorage.setItem(KEY,JSON.stringify({names,roster:$('roster').value,title:$('ttl').value,old:$('old').checked}))}catch(e){}}
+function push(){undo.push(names.slice());if(undo.length>100)undo.shift();$('bUndo').disabled=false}
+
+function dupSet(){const m={},d=new Set();names.forEach(n=>{const k=n.trim();if(!k)return;if(m[k])d.add(k);m[k]=1});return d}
+
+function fitText(c,txt,w,h,base,bold){
+  const lines=txt.split('\n');let s=base;
+  for(;s>6;s-=0.5){c.font=(bold?'700 ':'500 ')+s+'px '+FONT;if(Math.max(...lines.map(l=>c.measureText(l).width))<=w&&lines.length*s*1.2<=h)break}
+  return {lines,s};
+}
+function drawText(c,txt,x,y,w,h,base,color,bold){
+  const {lines,s}=fitText(c,txt,w-8,h-6,base,bold);
+  c.fillStyle=color;c.textAlign='center';c.textBaseline='middle';
+  const lh=s*1.2,y0=y+h/2-(lines.length-1)*lh/2;
+  lines.forEach((l,i)=>c.fillText(l,x+w/2,y0+i*lh));
+}
+
+// draw the map onto any context at cell size S, offset (ox,oy)
+function render(c,S,ox,oy,o){
+  const X=col=>ox+(col-C0)*S,Y=row=>oy+(row-R0)*S;
+  c.fillStyle='#ffffff';c.fillRect(ox,oy,NC*S,NR*S);
+  c.strokeStyle='#d4d9dd';c.lineWidth=1;c.beginPath();
+  for(let i=0;i<=NC;i++){c.moveTo(ox+i*S+.5,oy);c.lineTo(ox+i*S+.5,oy+NR*S)}
+  for(let i=0;i<=NR;i++){c.moveTo(ox,oy+i*S+.5);c.lineTo(ox+NC*S,oy+i*S+.5)}
+  c.stroke();
+  c.fillStyle='#e6a4dc';L.pink.forEach(([r,cc])=>c.fillRect(X(cc)+1,Y(r)+1,S-1,S-1));
+  L.bld.forEach(([r,cc,w,h,t,k])=>{
+    c.fillStyle=k==='dark'?'#17502a':'#86df8f';c.fillRect(X(cc),Y(r),w*S,h*S);
+    c.strokeStyle='#4a4f53';c.lineWidth=Math.max(1.5,S/18);c.strokeRect(X(cc),Y(r),w*S,h*S);
+    drawText(c,t,X(cc),Y(r),w*S,h*S,k==='dark'?S*.32:S*.55,k==='dark'?'#fff':'#14301a',true);
+  });
+  const dups=dupSet();
+  L.slots.forEach(([r,cc],i)=>{
+    const x=X(cc),y=Y(r),w=2*S;
+    const n=names[i];
+    let bg='#ffffff';
+    if(o.live){if(i===dragSrc)bg='#ffe7d4';else if(i===hover&&dragSrc!==null)bg='#d9ecff';else if(!n.trim())bg='#f6f8f9'}
+    c.fillStyle=bg;c.fillRect(x,y,w,w);
+    c.strokeStyle='#4a4f53';c.lineWidth=Math.max(1.5,S/18);c.strokeRect(x,y,w,w);
+    const so=o.old&&ORIG[i]&&ORIG[i]!==n,mh=so?w*.62:w;
+    if(so)drawText(c,ORIG[i].replace('\n',' '),x,y+w*.6,w,w*.36,S*.28,'#8d9aa3',false);
+    if(n.trim())drawText(c,n,x,y,w,mh,S*.34,dups.has(n.trim())&&o.live?'#d0021b':'#111',false);
+    else if(o.live)drawText(c,'空き',x,y,w,mh,S*.28,'#b5c0c7',false);
+    if(o.live&&i===sel){c.strokeStyle='#ff7a1a';c.lineWidth=Math.max(3,S/8);c.strokeRect(x+2,y+2,w-4,w-4)}
+  });
+}
+
+let S=40,dpr=1,Z=0;// Z=0: fit width
+const board=document.querySelector('.board');
+let forceFit=false;
+try{const v=+localStorage.getItem(KEY+'-z');if(v===-1)forceFit=true;else Z=v||0}catch(e){}
+function draw(){
+  const CW=Math.max(200,board.clientWidth-22);
+  if(!Z&&!forceFit&&CW/NC<24)Z=28;
+  S=Z?Z:CW/NC;dpr=window.devicePixelRatio||1;
+  const W=S*NC,H=S*NR;cv.style.width=W+'px';cv.style.height=H+'px';cv.width=Math.round(W*dpr);cv.height=Math.round(H*dpr);
+  ctx.setTransform(dpr,0,0,dpr,0,0);render(ctx,S,0,0,{live:true,old:$('old').checked});
+  $('zInfo').textContent=Z?'横スクロールで移動':'';
+}
+const ro=new ResizeObserver(()=>draw());ro.observe(board);
+function setZ(z){Z=z;forceFit=!z;try{localStorage.setItem(KEY+'-z',String(z||-1))}catch(e){}draw()}
+$('zIn').onclick=()=>setZ(Math.min(64,Math.round((Z||S)*1.25)));
+$('zOut').onclick=()=>{const fit=(board.clientWidth-22)/NC;const z=Math.round((Z||S)/1.25);setZ(z<=fit?0:z)};
+$('zFit').onclick=()=>{Z=0;try{localStorage.setItem(KEY+'-z','-1')}catch(e){}S=0;const CW=board.clientWidth-22;Z=0;S=CW/NC;forceFit=true;draw()};
+if(document.fonts)document.fonts.ready.then(draw);
+
+function slotAt(cx,cy){const b=cv.getBoundingClientRect();if(cx<b.left||cx>b.right||cy<b.top||cy>b.bottom)return -1;
+  const col=Math.floor((cx-b.left)/S)+C0,row=Math.floor((cy-b.top)/S)+R0;const v=cellMap[row+','+col];return v===undefined?-1:v}
+
+function update(){draw();chips();save();
+  document.body.classList.toggle('sel',sel>=0);$('selCard').classList.toggle('show',sel>=0);['bPick','bSwap'].forEach(b=>$(b).disabled=sel<0);
+  if(sel>=0){$('ed').disabled=false;$('bClr').disabled=false;if(document.activeElement!==$('ed'))$('ed').value=names[sel];
+    const s=L.slots[sel];$('selInfo').textContent='マス #'+(sel+1)+(ORIG[sel]?'（v2では「'+ORIG[sel].replace('\n',' ')+'」）':'');}
+  else{$('ed').disabled=true;$('bClr').disabled=true;$('ed').value='';$('selInfo').textContent='マスを選んでください'}
+}
+let swapMode=false;
+function setSwap(v){swapMode=v;$('swapMsg').style.display=v?'block':'none';$('bSwap').classList.toggle('pri',v)}
+$('bSwap').onclick=()=>setSwap(!swapMode&&sel>=0);
+$('bDone').onclick=()=>{setSwap(false);select(-1)};
+function openPick(){if(sel<0)return;$('pq').value='';fillPick();$('pick').style.display='flex'}
+function fillPick(){const q=$('pq').value.trim().toLowerCase(),placed=new Set(names.map(n=>n.trim().replace(/\n/g,' ')));
+  const box=$('plist');box.textContent='';const list=rosterList().filter(n=>!placed.has(n)&&(!q||n.toLowerCase().includes(q)));
+  if(!list.length){const p=document.createElement('p');p.textContent='該当する未配置メンバーはいません';p.style.color='var(--mute)';box.appendChild(p)}
+  list.forEach(n=>{const b=document.createElement('button');b.textContent=n;b.onclick=()=>{assign(sel,n);$('pick').style.display='none';nextEmptyQuiet()};box.appendChild(b)})}
+$('bPick').onclick=openPick;$('pClose').onclick=()=>{$('pick').style.display='none'};
+$('pick').addEventListener('click',e=>{if(e.target.id==='pick')$('pick').style.display='none'});
+$('pq').addEventListener('input',fillPick);
+function select(i){
+  if(swapMode&&sel>=0&&i>=0&&i!==sel){push();const a=names[sel];names[sel]=names[i];names[i]=a;setSwap(false);sel=i;update();toast('入れ替えました');return}
+  if(i<0)setSwap(false);
+  sel=i;update();if(i>=0&&matchMedia('(min-width:901px)').matches)$('ed').focus()}
+
+// roster
+function rosterList(){return $('roster').value.split('\n').map(s=>s.trim()).filter(Boolean)}
+function chips(){
+  const list=rosterList(),placed=new Set(names.map(n=>n.trim().replace(/\n/g,' ')));
+  const box=$('chips');box.textContent='';
+  let un=0;
+  list.forEach(n=>{const b=document.createElement('span');b.className='chip'+(placed.has(n)?' on':'');b.textContent=n;b.dataset.n=n;if(!placed.has(n))un++;box.appendChild(b)});
+  const filled=names.filter(n=>n.trim()).length,d=dupSet();
+  const st=$('stat');st.textContent='配置済み '+filled+' / '+names.length+' マス'+(list.length?'・名簿の未配置 '+un+' 人':'');
+  if(d.size){const s=document.createElement('span');s.className='dup';s.textContent='　重複: '+[...d].join('、');st.appendChild(s)}
+}
+$('roster').addEventListener('input',()=>{chips();save()});
+$('bMem').onclick=()=>{$('roster').value=ROSTER.join('\n');chips();save();toast('メンバー名簿（'+ROSTER.length+'人）を読み込みました')};
+$('bFromMap').onclick=()=>{const cur=names.map(n=>n.trim().replace(/\n/g,' ')).filter(Boolean);$('roster').value=[...new Set(cur)].join('\n');chips();save();toast('名簿を作成しました')};
+
+function assign(i,n){if(i<0)return;push();
+  const v=n.replace(/ /g,' ');names[i]=v;update()}
+
+// editor
+let edPushed=false;
+$('ed').addEventListener('focus',()=>{edPushed=false});
+$('ed').addEventListener('input',e=>{if(sel<0)return;if(!edPushed){push();edPushed=true}names[sel]=e.target.value;draw();chips();save()});
+$('ed').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();nextEmpty()}});
+$('bClr').onclick=()=>{if(sel>=0){assign(sel,'')}};
+function nextEmpty(){const n=names.length;for(let k=1;k<=n;k++){const i=(Math.max(sel,0)+k)%n;if(!names[i].trim()){select(i);return}}toast('空きマスはありません')}
+$('bNext').onclick=nextEmpty;
+$('bUndo').onclick=()=>{if(!undo.length)return;names=undo.pop();$('bUndo').disabled=!undo.length;edPushed=false;update()};
+$('bEmpty').onclick=()=>{push();names=names.map(()=>'');sel=0;update();toast('全マスを空にしました（元に戻す可）')};
+$('bReset').onclick=()=>{push();names=ORIG.slice();update();toast('元の配置に戻しました（元に戻す可）')};
+$('old').onchange=()=>{draw();save()};
+$('ttl').addEventListener('input',save);
+document.addEventListener('keydown',e=>{
+  if((e.key==='Delete'||e.key==='Backspace')&&sel>=0&&!/TEXTAREA|INPUT/.test(document.activeElement.tagName)){e.preventDefault();assign(sel,'')}
+  if((e.ctrlKey||e.metaKey)&&e.key==='z'&&!/TEXTAREA|INPUT/.test(document.activeElement.tagName)){e.preventDefault();$('bUndo').click()}
+});
+
+// pointer drag: slot->slot swap, chip->slot assign
+const ghost=$('ghost');let pd=null;
+function startPD(e,kind,val,label){pd={kind,val,label,x:e.clientX,y:e.clientY,moved:false,id:e.pointerId};}
+cv.addEventListener('pointerdown',e=>{const i=slotAt(e.clientX,e.clientY);startPD(e,'slot',i,i<0?'':names[i]);pd.touch=e.pointerType!=='mouse';if(!pd.touch)cv.setPointerCapture(e.pointerId)});
+$('chips').addEventListener('pointerdown',e=>{const c=e.target.closest('.chip');if(!c)return;startPD(e,'chip',c.dataset.n,c.dataset.n);pd.touch=e.pointerType!=='mouse';if(!pd.touch)c.setPointerCapture(e.pointerId)});
+document.addEventListener('pointermove',e=>{if(!pd||e.pointerId!==pd.id)return;
+  if(!pd.moved&&Math.hypot(e.clientX-pd.x,e.clientY-pd.y)>6){pd.moved=true;if(pd.touch||(pd.kind==='slot'&&pd.val<0)){pd=null;return}if(pd.kind==='slot'){if(!names[pd.val].trim()){pd=null;return}dragSrc=pd.val}ghost.textContent=pd.label;ghost.style.display='block'}
+  if(pd.moved){ghost.style.left=e.clientX+'px';ghost.style.top=e.clientY+'px';const h=slotAt(e.clientX,e.clientY);if(h!==hover){hover=h;draw()}}
+});
+function endPD(e){if(!pd||e.pointerId!==pd.id)return;const p=pd;pd=null;ghost.style.display='none';
+  const t=slotAt(e.clientX,e.clientY);hover=-1;dragSrc=null;
+  if(!p.moved){if(p.kind==='slot'){select(p.val);return}else if(sel>=0){assign(sel,p.label);nextEmptyQuiet()}else toast('先にマスを選んでください');draw();return}
+  if(t<0){draw();return}
+  if(p.kind==='slot'){if(t!==p.val){push();const a=names[p.val];names[p.val]=names[t];names[t]=a;sel=t;update()}else draw()}
+  else{assign(t,p.label);sel=t;update()}
+}
+function nextEmptyQuiet(){const n=names.length;for(let k=1;k<=n;k++){const i=(sel+k)%n;if(!names[i].trim()){sel=i;update();return}}}
+document.addEventListener('pointerup',endPD);document.addEventListener('pointercancel',e=>{if(pd){pd=null;ghost.style.display='none';hover=-1;dragSrc=null;draw()}});
+
+// export
+function exportCanvas(){
+  const S2=48,pad=24,title=$('ttl').value.trim(),th=title?64:0;
+  const c=document.createElement('canvas');c.width=NC*S2+pad*2;c.height=NR*S2+pad*2+th;
+  const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);
+  if(title){x.fillStyle='#111';x.font='800 34px '+FONT;x.textBaseline='middle';x.textAlign='left';x.fillText(title,pad,pad+th/2-6)}
+  render(x,S2,pad,pad+th,{live:false,old:false});return c;
+}
+function fname(ext){const t=$('ttl').value.trim().replace(/[^\p{L}\p{N} _.-]/gu,'').slice(0,60)||'配置図';const d=new Date();return t+'_'+d.getFullYear()+String(d.getMonth()+1).padStart(2,'0')+String(d.getDate()).padStart(2,'0')+'.'+ext}
+let dl=null;const dlP=(window.claude&&claude.use)?claude.use('downloads').then(v=>{dl=v}).catch(()=>{}):Promise.resolve();
+function fallback(c){$('mimg').src=c.toDataURL('image/png');$('modal').style.display='flex'}
+$('mclose').onclick=()=>{$('modal').style.display='none'};
+async function doSave(name,data,c){
+  if(!(window.claude&&claude.use)){const u=URL.createObjectURL(data instanceof Blob?data:new Blob([data]));const a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),4000);return}
+  if(!dl){try{dl=await claude.use('downloads')}catch(e){}}
+  if(!dl){fallback(c);return}
+  try{await dl.save({filename:name,data});toast('保存しました')}
+  catch(err){const code=err&&err.code;if(code==='declined')toast('保存をキャンセルしました');else if(code==='rate_limited')toast('少し待ってから再度お試しください');else fallback(c)}
+}
+$('bPng').onclick=()=>{const c=exportCanvas();c.toBlob(b=>doSave(fname('png'),b,c),'image/png')};
+$('bPdf').onclick=()=>{const c=exportCanvas();
+  if(!window.jspdf){toast('PDFライブラリを読み込めませんでした');return}
+  const {jsPDF}=window.jspdf;const pdf=new jsPDF({orientation:'landscape',unit:'mm',format:'a4'});
+  const pw=297,ph=210,m=8,r=Math.min((pw-2*m)/c.width,(ph-2*m)/c.height),w=c.width*r,h=c.height*r;
+  pdf.addImage(c.toDataURL('image/png'),'PNG',(pw-w)/2,(ph-h)/2,w,h);
+  doSave(fname('pdf'),pdf.output('blob'),c)};
+
+let tt;function toast(m){const t=$('toast');t.textContent=m;t.style.display='block';clearTimeout(tt);tt=setTimeout(()=>t.style.display='none',2200)}
+update();
+}
+</script>
+</body>
+</html>
