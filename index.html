@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>同盟配置図エディタ</title>
-<meta name="claude:search" content="ホワイトアウトサバイバルの同盟都市配置図を編集するツール。白い2×2マスに名前を入力・ドラッグで入れ替え、名簿から割り当てできる。同盟罠・本部・施設を含むグリッド地図で、PNGとPDFで保存できる。">
+<title>A型配置図（MOG専用）</title>
+<meta name="claude:search" content="ホワイトアウトサバイバルのMOG同盟専用・A型都市配置図を編集するツール。白い2×2マスに名前を入力・ドラッグで入れ替え、名簿から割り当てできる。同盟罠・本部・施設を含むグリッド地図で、PNGとPDFで保存できる。">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=M+PLUS+1p:wght@400;700;800&display=swap" rel="stylesheet">
 <style>
@@ -24,13 +24,14 @@ button:disabled{opacity:.45;cursor:default}
 <style>
 header{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;padding:14px 18px;max-width:1500px;margin:0 auto}
 h1{font-size:clamp(22px,3vw,30px);line-height:1.1;margin:0;font-weight:800}
+h1 small{font-size:.55em;font-weight:700;color:var(--mute);margin-left:4px}
 #ttl{flex:1 1 220px;max-width:360px;font-size:16px;padding:8px 12px;border-radius:10px;border:1px solid var(--line);background:var(--panel)}
 .bar{display:flex;flex-wrap:wrap;gap:8px;margin-left:auto}
 .bot{justify-content:flex-end;margin-top:10px;position:sticky;left:0;max-width:calc(100vw - 60px)}
 @media(max-width:600px){.bot button{flex:1 1 30%;padding:0 8px;font-size:14px}}
 </style>
 <header>
-  <h1>同盟配置図エディタ</h1>
+  <h1>A型配置図<small>（MOG専用）</small></h1>
   <input id="ttl" aria-label="図のタイトル" placeholder="図のタイトル（画像に入ります）">
   <div class="bar">
     <button id="bUndo" disabled>元に戻す</button>
@@ -195,13 +196,14 @@ function render(c,S,ox,oy,o){
     const x=X(cc),y=Y(r),w=2*S;
     const n=names[i];
     let bg='#ffffff';
-    if(o.live){if(i===dragSrc)bg='#ffe7d4';else if(i===hover&&dragSrc!==null)bg='#d9ecff';else if(!n.trim())bg='#f6f8f9'}
+    if(!n.trim())bg='#cfd5da';
+    if(o.live){if(i===dragSrc)bg='#ffe7d4';else if(i===hover&&dragSrc!==null)bg='#d9ecff'}
     c.fillStyle=bg;c.fillRect(x,y,w,w);
     c.strokeStyle='#4a4f53';c.lineWidth=Math.max(1.5,S/18);c.strokeRect(x,y,w,w);
     const so=o.old&&ORIG[i]&&ORIG[i]!==n,mh=so?w*.62:w;
     if(so)drawText(c,ORIG[i].replace('\n',' '),x,y+w*.6,w,w*.36,S*.28,'#8d9aa3',false);
     if(n.trim())drawText(c,n,x,y,w,mh,S*.34,dups.has(n.trim())&&o.live?'#d0021b':'#111',false);
-    else if(o.live)drawText(c,'空き',x,y,w,mh,S*.28,'#b5c0c7',false);
+    else drawText(c,'空き',x,y,w,mh,S*.3,'#5f6b74',false);
     if(o.live&&i===sel){c.strokeStyle='#ff7a1a';c.lineWidth=Math.max(3,S/8);c.strokeRect(x+2,y+2,w-4,w-4)}
   });
 }
@@ -313,7 +315,7 @@ function exportCanvas(){
   if(title){x.fillStyle='#111';x.font='800 34px '+FONT;x.textBaseline='middle';x.textAlign='left';x.fillText(title,pad,pad+th/2-6)}
   render(x,S2,pad,pad+th,{live:false,old:false});return c;
 }
-function fname(ext){const t=$('ttl').value.trim().replace(/[^\p{L}\p{N} _.-]/gu,'').slice(0,60)||'配置図';const d=new Date();return t+'_'+d.getFullYear()+String(d.getMonth()+1).padStart(2,'0')+String(d.getDate()).padStart(2,'0')+'.'+ext}
+function fname(ext){const t=$('ttl').value.trim().replace(/[^\p{L}\p{N} _.-]/gu,'').slice(0,60)||'A型配置図';const d=new Date();return t+'_'+d.getFullYear()+String(d.getMonth()+1).padStart(2,'0')+String(d.getDate()).padStart(2,'0')+'.'+ext}
 let dl=null;const dlP=(window.claude&&claude.use)?claude.use('downloads').then(v=>{dl=v}).catch(()=>{}):Promise.resolve();
 function fallback(c){$('mimg').src=c.toDataURL('image/png');$('modal').style.display='flex'}
 $('mclose').onclick=()=>{$('modal').style.display='none'};
@@ -363,7 +365,7 @@ $('bPdf').onclick=()=>{const c=exportCanvas();
   const {jsPDF}=window.jspdf;const pdf=new jsPDF({orientation:'landscape',unit:'mm',format:'a4'});
   const pw=297,ph=210,m=8,r=Math.min((pw-2*m)/c.width,(ph-2*m)/c.height),w=c.width*r,h=c.height*r;
   pdf.addImage(c.toDataURL('image/png'),'PNG',(pw-w)/2,(ph-h)/2,w,h);
-  pdf.setProperties({title:$('ttl').value.trim()||'配置図',keywords:MARK+packData()});
+  pdf.setProperties({title:$('ttl').value.trim()||'A型配置図',keywords:MARK+packData()});
   doSave(fname('pdf'),pdf.output('blob'),c)};
 
 // ---- copy / share image ----
@@ -380,7 +382,7 @@ const inClaude=!!(window.claude&&window.claude.use);
 try{if(!inClaude&&navigator.canShare&&navigator.canShare({files:[new File([new Blob(['x'],{type:'image/png'})],'t.png',{type:'image/png'})]})){$('bShare').hidden=false;$('bShare2').hidden=false}}catch(e){}
 $('bShare').onclick=async()=>{
   const c=exportCanvas();const f=new File([canvasBlob(c)],fname('png'),{type:'image/png'});
-  try{await navigator.share({files:[f],title:$('ttl').value.trim()||'配置図'})}
+  try{await navigator.share({files:[f],title:$('ttl').value.trim()||'A型配置図'})}
   catch(e){if(e&&e.name!=='AbortError')toast('共有できませんでした。PNG保存をお使いください')}
 };
 let tt;function toast(m){const t=$('toast');t.textContent=m;t.style.display='block';clearTimeout(tt);tt=setTimeout(()=>t.style.display='none',2200)}
