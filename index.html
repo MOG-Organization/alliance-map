@@ -26,6 +26,8 @@ header{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;padding:14px
 h1{font-size:clamp(22px,3vw,30px);line-height:1.1;margin:0;font-weight:800}
 #ttl{flex:1 1 220px;max-width:360px;font-size:16px;padding:8px 12px;border-radius:10px;border:1px solid var(--line);background:var(--panel)}
 .bar{display:flex;flex-wrap:wrap;gap:8px;margin-left:auto}
+.bot{justify-content:flex-end;margin-top:10px;position:sticky;left:0;max-width:calc(100vw - 60px)}
+@media(max-width:600px){.bot button{flex:1 1 30%;padding:0 8px;font-size:14px}}
 </style>
 <header>
   <h1>同盟配置図エディタ</h1>
@@ -36,6 +38,8 @@ h1{font-size:clamp(22px,3vw,30px);line-height:1.1;margin:0;font-weight:800}
     <input type="file" id="fIn" accept=".png,.pdf,image/png,application/pdf" hidden>
     <button id="bPng" class="pri">PNG保存</button>
     <button id="bPdf" class="pri">PDF保存</button>
+    <button id="bCopy">画像をコピー</button>
+    <button id="bShare" hidden>共有</button>
   </div>
 </header>
 
@@ -86,6 +90,7 @@ label.ck{display:flex;gap:8px;align-items:center;font-size:14px;margin-top:6px;c
     <div class="zoom"><button id="zOut" aria-label="縮小">－</button><button id="zIn" aria-label="拡大">＋</button><button id="zFit">全体</button><span id="zInfo"></span></div>
     <canvas id="cv" aria-label="配置図"></canvas>
     <p class="hint">このツールで書き出したPNG/PDFは「PNG/PDFから読込」で配置を復元できます。マスをタップ → 名前を入力するか「名簿から選ぶ」。入れ替えはマスを選んで「入れ替え」→相手のマスをタップ（PCではドラッグでも可）。</p>
+      <div class="bar bot"><button id="bLoad2">PNG/PDFから読込</button><button id="bPng2" class="pri">PNG保存</button><button id="bPdf2" class="pri">PDF保存</button><button id="bCopy2">画像をコピー</button><button id="bShare2" hidden>共有</button></div>
   </section>
   <aside>
     <div class="card" id="selCard">
@@ -112,11 +117,9 @@ label.ck{display:flex;gap:8px;align-items:center;font-size:14px;margin-top:6px;c
       <p class="stat" id="stat"></p>
     </div>
     <div class="card">
-      <h2>表示と一括操作</h2>
-      <label class="ck"><input type="checkbox" id="old"> 前回の配置（v2）を薄く表示</label>
+      <h2>一括操作</h2>
       <div class="row">
         <button id="bEmpty">全マスを空にする</button>
-        <button id="bReset">前回の配置（v2）に戻す</button>
       </div>
     </div>
   </aside>
@@ -153,10 +156,10 @@ L.slots.forEach((s,i)=>{for(let dr=0;dr<2;dr++)for(let dc=0;dc<2;dc++)cellMap[(s
 try{let d=JSON.parse(localStorage.getItem(KEY)||'null'),m=null;
   if(d&&d.cells)m=d.cells;
   else{d=JSON.parse(localStorage.getItem(OLD_KEY)||'null');if(d&&Array.isArray(d.names)&&d.names.length===OLD_POS.length)m=oldArrToMap(d.names)}
-  if(d&&m){const r=fromMap(m);names=r.arr;lostOnLoad=r.lost;$('roster').value=d.roster||'';$('ttl').value=d.title||'';$('old').checked=!!d.old}
+  if(d&&m){const r=fromMap(m);names=r.arr;lostOnLoad=r.lost;$('roster').value=d.roster||'';$('ttl').value=d.title||''}
 }catch(e){}
 if(!$('roster').value.trim())$('roster').value=ROSTER.join('\n');
-function save(){try{localStorage.setItem(KEY,JSON.stringify({cells:toMap(names),roster:$('roster').value,title:$('ttl').value,old:$('old').checked}))}catch(e){}}
+function save(){try{localStorage.setItem(KEY,JSON.stringify({cells:toMap(names),roster:$('roster').value,title:$('ttl').value}))}catch(e){}}
 function push(){undo.push(names.slice());if(undo.length>100)undo.shift();$('bUndo').disabled=false}
 
 function dupSet(){const m={},d=new Set();names.forEach(n=>{const k=n.trim();if(!k)return;if(m[k])d.add(k);m[k]=1});return d}
@@ -212,7 +215,7 @@ function draw(){
   if(!Z&&!forceFit&&CW/NC<24)Z=28;
   S=Z?Z:CW/NC;dpr=window.devicePixelRatio||1;
   const W=S*NC,H=S*NR;cv.style.width=W+'px';cv.style.height=H+'px';cv.width=Math.round(W*dpr);cv.height=Math.round(H*dpr);
-  ctx.setTransform(dpr,0,0,dpr,0,0);render(ctx,S,0,0,{live:true,old:$('old').checked});
+  ctx.setTransform(dpr,0,0,dpr,0,0);render(ctx,S,0,0,{live:true,old:false});
   $('zInfo').textContent=Z?'横スクロールで移動':'';
 }
 const ro=new ResizeObserver(()=>draw());ro.observe(board);
@@ -228,7 +231,7 @@ function slotAt(cx,cy){const b=cv.getBoundingClientRect();if(cx<b.left||cx>b.rig
 function update(){draw();chips();save();
   document.body.classList.toggle('sel',sel>=0);$('selCard').classList.toggle('show',sel>=0);['bPick','bSwap'].forEach(b=>$(b).disabled=sel<0);
   if(sel>=0){$('ed').disabled=false;$('bClr').disabled=false;if(document.activeElement!==$('ed'))$('ed').value=names[sel];
-    const s=L.slots[sel];$('selInfo').textContent='マス #'+(sel+1)+(ORIG[sel]?'（v2では「'+ORIG[sel].replace('\n',' ')+'」）':'');}
+    const s=L.slots[sel];$('selInfo').textContent='マス #'+(sel+1);}
   else{$('ed').disabled=true;$('bClr').disabled=true;$('ed').value='';$('selInfo').textContent='マスを選んでください'}
 }
 let swapMode=false;
@@ -276,8 +279,7 @@ function nextEmpty(){const n=names.length;for(let k=1;k<=n;k++){const i=(Math.ma
 $('bNext').onclick=nextEmpty;
 $('bUndo').onclick=()=>{if(!undo.length)return;names=undo.pop();$('bUndo').disabled=!undo.length;edPushed=false;update()};
 $('bEmpty').onclick=()=>{push();names=names.map(()=>'');sel=0;update();toast('全マスを空にしました（元に戻す可）')};
-$('bReset').onclick=()=>{push();names=ORIG.slice();update();toast('元の配置に戻しました（元に戻す可）')};
-$('old').onchange=()=>{draw();save()};
+[['bLoad2','bLoad'],['bPng2','bPng'],['bPdf2','bPdf'],['bCopy2','bCopy'],['bShare2','bShare']].forEach(([a,b])=>$(a).onclick=()=>$(b).click());
 $('ttl').addEventListener('input',save);
 document.addEventListener('keydown',e=>{
   if((e.key==='Delete'||e.key==='Backspace')&&sel>=0&&!/TEXTAREA|INPUT/.test(document.activeElement.tagName)){e.preventDefault();assign(sel,'')}
@@ -364,6 +366,23 @@ $('bPdf').onclick=()=>{const c=exportCanvas();
   pdf.setProperties({title:$('ttl').value.trim()||'配置図',keywords:MARK+packData()});
   doSave(fname('pdf'),pdf.output('blob'),c)};
 
+// ---- copy / share image ----
+function canvasBlob(c){const d=c.toDataURL('image/png'),bin=atob(d.split(',')[1]);const u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);return new Blob([u],{type:'image/png'})}
+$('bCopy').onclick=async()=>{
+  try{
+    if(!navigator.clipboard||!window.ClipboardItem)throw 0;
+    const c=exportCanvas();const b=canvasBlob(c);
+    await navigator.clipboard.write([new ClipboardItem({'image/png':b})]);
+    toast('画像をコピーしました。Discordなどの入力欄に貼り付けてください');
+  }catch(e){toast('この環境では画像をコピーできません。PNG保存をお使いください')}
+};
+const inClaude=!!(window.claude&&window.claude.use);
+try{if(!inClaude&&navigator.canShare&&navigator.canShare({files:[new File([new Blob(['x'],{type:'image/png'})],'t.png',{type:'image/png'})]})){$('bShare').hidden=false;$('bShare2').hidden=false}}catch(e){}
+$('bShare').onclick=async()=>{
+  const c=exportCanvas();const f=new File([canvasBlob(c)],fname('png'),{type:'image/png'});
+  try{await navigator.share({files:[f],title:$('ttl').value.trim()||'配置図'})}
+  catch(e){if(e&&e.name!=='AbortError')toast('共有できませんでした。PNG保存をお使いください')}
+};
 let tt;function toast(m){const t=$('toast');t.textContent=m;t.style.display='block';clearTimeout(tt);tt=setTimeout(()=>t.style.display='none',2200)}
 update();
 if(lostOnLoad.length)toast('マス変更により未配置に戻りました: '+lostOnLoad.join('、'));
