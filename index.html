@@ -49,8 +49,9 @@ main{display:grid;align-items:start;grid-template-columns:minmax(0,1fr) 300px;ga
 @media(max-width:900px){main{grid-template-columns:minmax(0,1fr)}}
 .board{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:10px;overflow:auto}
 #cv{display:block;touch-action:pan-x pan-y;cursor:pointer}
-.zoom{display:flex;gap:6px;align-items:center;margin-bottom:8px;position:sticky;left:0}
+.zoom{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:8px;position:sticky;left:0}
 .zoom button{min-height:36px;min-width:44px;padding:0 10px}
+.zoom select{min-height:36px;border-radius:10px;border:1px solid var(--line);background:var(--panel);font-size:15px;padding:0 8px}
 .zoom span{font-size:13px;color:var(--mute);margin-left:auto}
 #swapMsg{display:none;background:var(--acc);color:#fff;font-weight:700;font-size:13px;padding:6px 10px;border-radius:8px;margin-bottom:6px}
 #pick{position:fixed;inset:0;background:#0008;display:none;z-index:15;align-items:flex-end;justify-content:center}
@@ -88,7 +89,7 @@ label.ck{display:flex;gap:8px;align-items:center;font-size:14px;margin-top:6px;c
 </style>
 <main>
   <section class="board">
-    <div class="zoom"><button id="zOut" aria-label="縮小">－</button><button id="zIn" aria-label="拡大">＋</button><button id="zFit">全体</button><span id="zInfo"></span></div>
+    <div class="zoom"><button id="zOut" aria-label="縮小">－</button><button id="zIn" aria-label="拡大">＋</button><button id="zFit">全体</button><select id="rot" aria-label="向き"><option value="0">回転なし</option><option value="1">右に45°</option><option value="-1">左に45°</option></select><span id="zInfo"></span></div>
     <canvas id="cv" aria-label="配置図"></canvas>
     <p class="hint">このツールで書き出したPNG/PDFは「PNG/PDFから読込」で配置を復元できます。マスをタップ → 名前を入力するか「名簿から選ぶ」。入れ替えはマスを選んで「入れ替え」→相手のマスをタップ（PCではドラッグでも可）。</p>
       <div class="bar bot"><button id="bLoad2">PNG/PDFから読込</button><button id="bPng2" class="pri">PNG保存</button><button id="bPdf2" class="pri">PDF保存</button><button id="bCopy2">画像をコピー</button><button id="bShare2" hidden>共有</button></div>
@@ -165,70 +166,111 @@ function push(){undo.push(names.slice());if(undo.length>100)undo.shift();$('bUnd
 
 function dupSet(){const m={},d=new Set();names.forEach(n=>{const k=n.trim();if(!k)return;if(m[k])d.add(k);m[k]=1});return d}
 
-function fitText(c,txt,w,h,base,bold){
-  const lines=txt.split('\n');let s=base;
-  for(;s>6;s-=0.5){c.font=(bold?'700 ':'500 ')+s+'px '+FONT;if(Math.max(...lines.map(l=>c.measureText(l).width))<=w&&lines.length*s*1.2<=h)break}
-  return {lines,s};
+// ---- text layout: auto wrap + fit (square or diamond box) ----
+const SEP=/[\s_@＿\/・\-\.。、()（）【】\[\]]/;
+const NOHEAD=/[ーぁぃぅぇぉっゃゅょゎァィゥェォッャュョヮ、。，．・？！?!）)】\]〜～]/;
+const mcache=new Map();
+function mw(c,t,bold){const k=(bold?'b':'n')+t;let v=mcache.get(k);if(v===undefined){c.font=(bold?'700 ':'500 ')+'100px '+FONT;v=c.measureText(t).width;mcache.set(k,v)}return v}
+function cands(c,txt,bold){
+  if(txt.includes('\n'))return [txt.split('\n').map(x=>x.trim()).filter(Boolean)];
+  const ch=Array.from(txt.trim()),n=ch.length,out=[[ch.join('')]];
+  const part=(i,j)=>ch.slice(i,j).join('').trim();
+  const asc=x=>/^[\x21-\x7e]$/.test(x);
+  const bad=k=>NOHEAD.test(ch[k])||(asc(ch[k-1])&&asc(ch[k])&&/[A-Za-z0-9]/.test(ch[k-1]+ch[k])&&!SEP.test(ch[k-1]));
+  const bonus=k=>bad(k)?1.6:(SEP.test(ch[k-1])||SEP.test(ch[k]))?0.8:(asc(ch[k-1])!==asc(ch[k]))?0.88:1;
+  if(n>=4){let best=null,bs=1e9;for(let k=2;k<=n-2;k++){const a=part(0,k),b=part(k,n);if(!a||!b)continue;const sc=Math.max(mw(c,a,bold),mw(c,b,bold))*bonus(k);if(sc<bs){bs=sc;best=[a,b]}}if(best)out.push(best)}
+  if(n>=9){let best=null,bs=1e9;for(let i=2;i<n-4;i++)for(let j=i+2;j<=n-2;j++){const a=part(0,i),b=part(i,j),d=part(j,n);if(!a||!b||!d)continue;const sc=Math.max(mw(c,a,bold),mw(c,b,bold),mw(c,d,bold))*bonus(i)*bonus(j);if(sc<bs){bs=sc;best=[a,b,d]}}if(best)out.push(best)}
+  return out;
 }
-function drawText(c,txt,x,y,w,h,base,color,bold){
-  const {lines,s}=fitText(c,txt,w-8,h-6,base,bold);
-  c.fillStyle=color;c.textAlign='center';c.textBaseline='middle';
-  const lh=s*1.2,y0=y+h/2-(lines.length-1)*lh/2;
-  lines.forEach((l,i)=>c.fillText(l,x+w/2,y0+i*lh));
+// box: {w,h} screen px of a square/rect, diamond:true => rotated square of side w
+function fitBox(c,txt,box,base,bold){
+  let best=null;
+  for(const lines of cands(c,txt,bold)){
+    const W=Math.max(...lines.map(l=>mw(c,l,bold)))/100,n=lines.length;let sz;
+    if(box.diamond){const D=box.w*Math.SQRT1_2*2-box.w*0.12;sz=D/(W+1.2*n)}
+    else sz=Math.min((box.w-8)/W,(box.h-6)/(1.2*n));
+    sz=Math.min(base,sz);const sc=sz*(1-0.15*(n-1));
+    if(!best||sc>best.sc)best={lines,s:Math.max(6,sz),sc};
+  }
+  return best;
+}
+function drawLabel(c,txt,cx,cy,box,base,color,bold){
+  const {lines,s}=fitBox(c,txt,box,base,bold);
+  c.font=(bold?'700 ':'500 ')+s+'px '+FONT;c.fillStyle=color;c.textAlign='center';c.textBaseline='middle';
+  const lh=s*1.2,y0=cy-(lines.length-1)*lh/2;lines.forEach((l,i)=>c.fillText(l,cx,y0+i*lh));
+}
+
+// ---- view geometry (rotation) ----
+let ROT=0;try{ROT=+localStorage.getItem(KEY+'-rot')||0}catch(e){}
+const K=Math.SQRT1_2;
+function toView(gx,gy){if(ROT===1)return [(gx-gy)*K,(gx+gy)*K];if(ROT===-1)return [(gx+gy)*K,(gy-gx)*K];return [gx,gy]}
+function fromView(u,v){if(ROT===1)return [(u+v)*K,(v-u)*K];if(ROT===-1)return [(u-v)*K,(u+v)*K];return [u,v]}
+function viewBox(){
+  if(!ROT)return {x0:0,y0:0,w:NC,h:NR};
+  const pts=[];const add=(r,c,w,h)=>{const gx=c-C0,gy=r-R0;pts.push([gx,gy],[gx+w,gy],[gx,gy+h],[gx+w,gy+h])};
+  L.slots.forEach(([r,c])=>add(r,c,2,2));L.bld.forEach(([r,c,w,h])=>add(r,c,w,h));L.pink.forEach(([r,c])=>add(r,c,1,1));
+  let a=1e9,b=1e9,cc=-1e9,d=-1e9;pts.forEach(([x,y])=>{const [u,v]=toView(x,y);a=Math.min(a,u);b=Math.min(b,v);cc=Math.max(cc,u);d=Math.max(d,v)});
+  const m=0.7;return {x0:a-m,y0:b-m,w:cc-a+2*m,h:d-b+2*m};
 }
 
 // draw the map onto any context at cell size S, offset (ox,oy)
 function render(c,S,ox,oy,o){
-  const X=col=>ox+(col-C0)*S,Y=row=>oy+(row-R0)*S;
-  c.fillStyle='#ffffff';c.fillRect(ox,oy,NC*S,NR*S);
-  c.strokeStyle='#d4d9dd';c.lineWidth=1;c.beginPath();
-  for(let i=0;i<=NC;i++){c.moveTo(ox+i*S+.5,oy);c.lineTo(ox+i*S+.5,oy+NR*S)}
-  for(let i=0;i<=NR;i++){c.moveTo(ox,oy+i*S+.5);c.lineTo(ox+NC*S,oy+i*S+.5)}
-  c.stroke();
-  c.fillStyle='#e6a4dc';L.pink.forEach(([r,cc])=>c.fillRect(X(cc)+1,Y(r)+1,S-1,S-1));
-  L.bld.forEach(([r,cc,w,h,t,k])=>{
-    c.fillStyle=k==='dark'?'#17502a':'#86df8f';c.fillRect(X(cc),Y(r),w*S,h*S);
-    c.strokeStyle='#4a4f53';c.lineWidth=Math.max(1.5,S/18);c.strokeRect(X(cc),Y(r),w*S,h*S);
-    drawText(c,t,X(cc),Y(r),w*S,h*S,k==='dark'?S*.32:S*.55,k==='dark'?'#fff':'#14301a',true);
+  const vb=viewBox();
+  c.save();c.fillStyle='#ffffff';c.fillRect(ox,oy,vb.w*S,vb.h*S);
+  c.beginPath();c.rect(ox,oy,vb.w*S,vb.h*S);c.clip();
+  const base=c.getTransform();
+  const toG=()=>{c.setTransform(base);c.translate(ox-vb.x0*S,oy-vb.y0*S);if(ROT===1)c.transform(K*S,K*S,-K*S,K*S,0,0);else if(ROT===-1)c.transform(K*S,-K*S,K*S,K*S,0,0);else c.scale(S,S)};
+  const ctr=(gx,gy)=>{const [u,v]=toView(gx,gy);return [ox+(u-vb.x0)*S,oy+(v-vb.y0)*S]};
+  const toS=()=>c.setTransform(base);
+  const LW=Math.max(1.5,S/18)/S;
+  toG();
+  c.strokeStyle='#d4d9dd';c.lineWidth=1/S;c.beginPath();
+  for(let i=0;i<=NC;i++){c.moveTo(i,0);c.lineTo(i,NR)}for(let i=0;i<=NR;i++){c.moveTo(0,i);c.lineTo(NC,i)}c.stroke();
+  c.fillStyle='#e6a4dc';L.pink.forEach(([r,cc])=>c.fillRect(cc-C0+.03,r-R0+.03,.94,.94));
+  const labels=[];
+  L.bld.forEach(([r,cc,w,h,t,k])=>{const gx=cc-C0,gy=r-R0;
+    c.fillStyle=k==='dark'?'#17502a':'#86df8f';c.fillRect(gx,gy,w,h);c.strokeStyle='#4a4f53';c.lineWidth=LW;c.strokeRect(gx,gy,w,h);
+    labels.push([t,gx+w/2,gy+h/2,w*S,h*S,k==='dark'?S*.32:S*.55,k==='dark'?'#fff':'#14301a',true]);
   });
   const dups=dupSet();
-  L.slots.forEach(([r,cc],i)=>{
-    const x=X(cc),y=Y(r),w=2*S;
-    const n=names[i];
-    let bg='#ffffff';
-    if(!n.trim())bg='#cfd5da';
+  L.slots.forEach(([r,cc],i)=>{const gx=cc-C0,gy=r-R0,n=names[i];
+    let bg=n.trim()?'#ffffff':'#cfd5da';
     if(o.live){if(i===dragSrc)bg='#ffe7d4';else if(i===hover&&dragSrc!==null)bg='#d9ecff'}
-    c.fillStyle=bg;c.fillRect(x,y,w,w);
-    c.strokeStyle='#4a4f53';c.lineWidth=Math.max(1.5,S/18);c.strokeRect(x,y,w,w);
-    const so=o.old&&ORIG[i]&&ORIG[i]!==n,mh=so?w*.62:w;
-    if(so)drawText(c,ORIG[i].replace('\n',' '),x,y+w*.6,w,w*.36,S*.28,'#8d9aa3',false);
-    if(n.trim())drawText(c,n,x,y,w,mh,S*.34,dups.has(n.trim())&&o.live?'#d0021b':'#111',false);
-    else drawText(c,'空き',x,y,w,mh,S*.3,'#5f6b74',false);
-    if(o.live&&i===sel){c.strokeStyle='#ff7a1a';c.lineWidth=Math.max(3,S/8);c.strokeRect(x+2,y+2,w-4,w-4)}
+    c.fillStyle=bg;c.fillRect(gx,gy,2,2);c.strokeStyle='#4a4f53';c.lineWidth=LW;c.strokeRect(gx,gy,2,2);
+    if(o.live&&i===sel){c.strokeStyle='#ff7a1a';c.lineWidth=Math.max(3,S/8)/S;const q=c.lineWidth/2+.03;c.strokeRect(gx+q,gy+q,2-2*q,2-2*q)}
+    if(n.trim())labels.push([n,gx+1,gy+1,2*S,2*S,ROT?S*.44:S*.36,dups.has(n.trim())&&o.live?'#d0021b':'#111',false]);
+    else labels.push(['空き',gx+1,gy+1,2*S,2*S,S*.3,'#5f6b74',false]);
   });
+  toS();
+  labels.forEach(([t,gx,gy,w,h,bs,col,bold])=>{const [x,y]=ctr(gx,gy);drawLabel(c,t,x,y,{w,h,diamond:!!ROT},bs,col,bold)});
+  c.restore();
 }
 
 let S=40,dpr=1,Z=0;// Z=0: fit width
 const board=document.querySelector('.board');
 let forceFit=false;
 try{const v=+localStorage.getItem(KEY+'-z');if(v===-1)forceFit=true;else Z=v||0}catch(e){}
+function fitS(){return Math.max(200,board.clientWidth-22)/viewBox().w}
 function draw(){
-  const CW=Math.max(200,board.clientWidth-22);
-  if(!Z&&!forceFit&&CW/NC<24)Z=28;
-  S=Z?Z:CW/NC;dpr=window.devicePixelRatio||1;
-  const W=S*NC,H=S*NR;cv.style.width=W+'px';cv.style.height=H+'px';cv.width=Math.round(W*dpr);cv.height=Math.round(H*dpr);
+  const vb=viewBox();
+  if(!Z&&!forceFit&&fitS()<24)Z=28;
+  S=Z?Z:fitS();dpr=window.devicePixelRatio||1;
+  const W=S*vb.w,H=S*vb.h;cv.style.width=W+'px';cv.style.height=H+'px';cv.width=Math.round(W*dpr);cv.height=Math.round(H*dpr);
   ctx.setTransform(dpr,0,0,dpr,0,0);render(ctx,S,0,0,{live:true,old:false});
-  $('zInfo').textContent=Z?'横スクロールで移動':'';
+  $('zInfo').textContent=Z?'スクロールで移動':'';
 }
 const ro=new ResizeObserver(()=>draw());ro.observe(board);
 function setZ(z){Z=z;forceFit=!z;try{localStorage.setItem(KEY+'-z',String(z||-1))}catch(e){}draw()}
 $('zIn').onclick=()=>setZ(Math.min(64,Math.round((Z||S)*1.25)));
-$('zOut').onclick=()=>{const fit=(board.clientWidth-22)/NC;const z=Math.round((Z||S)/1.25);setZ(z<=fit?0:z)};
-$('zFit').onclick=()=>{Z=0;try{localStorage.setItem(KEY+'-z','-1')}catch(e){}S=0;const CW=board.clientWidth-22;Z=0;S=CW/NC;forceFit=true;draw()};
-if(document.fonts)document.fonts.ready.then(draw);
+$('zOut').onclick=()=>{const z=Math.round((Z||S)/1.25);setZ(z<=fitS()?0:z)};
+$('zFit').onclick=()=>setZ(0);
+$('rot').value=String(ROT);
+$('rot').onchange=e=>{ROT=+e.target.value;try{localStorage.setItem(KEY+'-rot',String(ROT))}catch(er){}draw()};
+if(document.fonts)document.fonts.ready.then(()=>{mcache.clear();draw()});
 
 function slotAt(cx,cy){const b=cv.getBoundingClientRect();if(cx<b.left||cx>b.right||cy<b.top||cy>b.bottom)return -1;
-  const col=Math.floor((cx-b.left)/S)+C0,row=Math.floor((cy-b.top)/S)+R0;const v=cellMap[row+','+col];return v===undefined?-1:v}
+  const vb=viewBox();const [gx,gy]=fromView((cx-b.left)/S+vb.x0,(cy-b.top)/S+vb.y0);
+  const col=Math.floor(gx)+C0,row=Math.floor(gy)+R0;const v=cellMap[row+','+col];return v===undefined?-1:v}
 
 function update(){draw();chips();save();
   document.body.classList.toggle('sel',sel>=0);$('selCard').classList.toggle('show',sel>=0);['bPick','bSwap'].forEach(b=>$(b).disabled=sel<0);
@@ -309,8 +351,8 @@ document.addEventListener('pointerup',endPD);document.addEventListener('pointerc
 
 // export
 function exportCanvas(){
-  const S2=48,pad=24,title=$('ttl').value.trim(),th=title?64:0;
-  const c=document.createElement('canvas');c.width=NC*S2+pad*2;c.height=NR*S2+pad*2+th;
+  const S2=48,pad=24,title=$('ttl').value.trim(),th=title?64:0,vb=viewBox();
+  const c=document.createElement('canvas');c.width=Math.round(vb.w*S2+pad*2);c.height=Math.round(vb.h*S2+pad*2+th);
   const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);
   if(title){x.fillStyle='#111';x.font='800 34px '+FONT;x.textBaseline='middle';x.textAlign='left';x.fillText(title,pad,pad+th/2-6)}
   render(x,S2,pad,pad+th,{live:false,old:false});return c;
